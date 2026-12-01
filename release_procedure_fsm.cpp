@@ -13,34 +13,33 @@ namespace smf {
 
     } // namespace
 
-    ReleaseProcedureFsm::ReleaseProcedureFsm(IServiceLinks &links)
-            : m_links{links} {
-        m_links.Namf_Communication_N1N2messageTransfer(
+    ReleaseProcedureFsm::ReleaseProcedureFsm(IServiceLinks& links) : _links{links} {
+        _links.Namf_Communication_N1N2messageTransfer(
                 releaseCommand,
                 n11::n2_ngap_payload{.command = n11::ngap_command::RESOURCE_RELEASE});
     }
 
     bool ReleaseProcedureFsm::waitingForNas() const {
-        return m_state == state::waiting_both || m_state == state::waiting_nas;
+        return _state == state::waiting_both || _state == state::waiting_nas;
     }
 
     bool ReleaseProcedureFsm::waitingForUpdates() const {
-        return waitingForNas() || m_state == state::waiting_ngap;
+        return waitingForNas() || _state == state::waiting_ngap;
     }
 
     void ReleaseProcedureFsm::stopWaitingTimers() {
         if (waitingForNas()) {
-            m_links.StopTimer3592();
+            _links.StopTimer3592();
         }
         if (waitingForUpdates()) {
-            m_links.StopTimer();
+            _links.StopTimer();
         }
     }
 
     void ReleaseProcedureFsm::sendReleased(state next) {
         stopWaitingTimers();
-        m_state = next;
-        m_links.Nsmf_PDUSession_SMContextStatusNotify(
+        _state = next;
+        _links.Nsmf_PDUSession_SMContextStatusNotify(
                 n11::sm_context_status::RELEASED);
     }
 
@@ -49,66 +48,60 @@ namespace smf {
     void ReleaseProcedureFsm::Namf_Communication_N1N2messageTransfer_Response(
             std::expected<n11::n1n2_transfer_cause, http2::status> cause) {
 
-        if (m_state != state::waiting_transfer_response && !waitingForUpdates()) {
+        if (_state != state::waiting_transfer_response && !waitingForUpdates()) {
             return;
         }
-
         if (!cause) {
             stopWaitingTimers();
-            m_state = state::done;
+            _state = state::done;
             return;
         }
-
         if (*cause != n11::n1n2_transfer_cause::N1_N2_TRANSFER_INITIATED) {
             sendReleased(state::done);
             return;
         }
-
-        if (m_state == state::waiting_transfer_response) {
-            m_state = state::waiting_both;
-            m_links.StartTimer();
-            m_links.StartTimer3592();
+        if (_state == state::waiting_transfer_response) {
+            _state = state::waiting_both;
+            _links.StartTimer();
+            _links.StartTimer3592();
         }
     }
 
-    // nas
+    // nas upd
 
     std::expected<void, n11::update_sm_context_error_cause>
     ReleaseProcedureFsm::Nsmf_PDUSession_UpdateSMContext(n11::nas_response) {
-
-        switch (m_state) {
-            case state::waiting_both:
-                m_state = state::waiting_ngap;
-                m_links.StopTimer3592();
-                return {};
-            case state::waiting_nas:
-                sendReleased(state::notification_sent);
-                return {};
-            default:
-                return unexpectedUpdate;
+        if (_state == state::waiting_both) {
+            _state = state::waiting_ngap;
+            _links.StopTimer3592();
+            return {};
+        } else if (_state == state::waiting_nas) {
+            sendReleased(state::notification_sent);
+            return {};
+        } else {
+            return unexpectedUpdate;
         }
     }
 
-    // ngap
+    // ngap upd
 
     std::expected<void, n11::update_sm_context_error_cause>
-    ReleaseProcedureFsm::Nsmf_PDUSession_UpdateSMContext(n11::ngap_response) { // перегрузка
+    ReleaseProcedureFsm::Nsmf_PDUSession_UpdateSMContext(n11::ngap_response) {
 
-        switch (m_state) {
-            case state::waiting_both:
-                m_state = state::waiting_nas;
-                return {};
-            case state::waiting_ngap:
-                sendReleased(state::notification_sent);
-                return {};
-            default:
-                return unexpectedUpdate;
+        if (_state == state::waiting_both) {
+            _state = state::waiting_nas;
+            return {};
+        } else if (_state == state::waiting_ngap) {
+            sendReleased(state::notification_sent);
+            return {};
+        } else {
+            return unexpectedUpdate;
         }
     }
 
     void ReleaseProcedureFsm::Nsmf_PDUSession_SMContextStatusNotify_Response() {
-        if (m_state == state::notification_sent) {
-            m_state = state::done;
+        if (_state == state::notification_sent) {
+            _state = state::done;
         }
     }
 
@@ -117,8 +110,6 @@ namespace smf {
             sendReleased(state::done);
         }
     }
-
-    // t3592
 
     void ReleaseProcedureFsm::Timer3592Expired(bool last) {
         if (!waitingForNas()) {
@@ -129,6 +120,6 @@ namespace smf {
             return;
         }
 
-        m_links.Namf_Communication_N1N2messageTransfer(releaseCommand, std::nullopt);
+        _links.Namf_Communication_N1N2messageTransfer(releaseCommand, std::nullopt);
     }
 } // namespace smf

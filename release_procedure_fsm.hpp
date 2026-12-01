@@ -30,7 +30,7 @@ public:
     void Timer3592Expired(bool last);
 
     // Проверка завершения работы
-    bool isDone() const { return m_state == state::done; }
+    bool isDone() const { return _state == state::done; }
 
 private:
     enum class state {
@@ -40,14 +40,14 @@ private:
         waiting_ngap,
         notification_sent,
         done
-    } m_state{state::waiting_transfer_response};
+    } _state{state::waiting_transfer_response};
 
     bool waitingForNas() const;
     bool waitingForUpdates() const;
     void stopWaitingTimers();
     void sendReleased(state next);
 
-    IServiceLinks &m_links;
+    IServiceLinks &_links;
 };
 
 } // namespace smf
